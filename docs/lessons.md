@@ -31,3 +31,5 @@
 - Tests must not start threads that clean up folders, because those are the folders of the user.
 - Prevent what the user sees instead of repairing it quickly: covering the next slide of Windows again still flashed. A very long interval stops it, and is easy to put back.
 - Rustup only accepts `stable-x86_64-pc-windows-gnu` in `rust-toolchain.toml` where it is already installed. A clean PC, such as the one of GitHub, refuses it.
+- In egui, `Button::stroke` with another width changes the size of the button. Draw a thicker edge on top instead. A test hovers, presses and focuses every kind of control and checks that nothing moves.
+- Messages belong at the bottom of the window: above the content they push it away.

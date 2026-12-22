@@ -244,15 +244,14 @@ fn text_field(ui: &mut Ui, field: TextEdit) -> Response {
 /// A choice in the row below the tabs.
 fn chip<T: PartialEq>(ui: &mut Ui, current: &mut T, value: T, name: &str) {
     let selected = *current == value;
-    let visuals = ui.visuals();
-    let mut chip = Button::new(name).corner_radius(15).min_size(vec2(0.0, 30.0));
-    if selected {
-        let edge = Stroke::new(1.5, theme::accent(visuals).0);
-        chip = chip.fill(visuals.widgets.hovered.bg_fill).stroke(edge);
-    } else {
-        chip = chip.fill(Color32::TRANSPARENT);
-    }
+    let fill = if selected { ui.visuals().widgets.hovered.bg_fill } else { Color32::TRANSPARENT };
+    let chip = Button::new(name).corner_radius(15).min_size(vec2(0.0, 30.0)).fill(fill);
     let response = ui.add(chip);
+    if selected {
+        // Not with `Button::stroke`, because that also changes the size.
+        let edge = Stroke::new(2.0, theme::accent(ui.visuals()).0);
+        ui.painter().rect_stroke(response.rect, 15, edge, StrokeKind::Inside);
+    }
     response.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, selected, name));
     if response.clicked() {
         *current = value;
@@ -716,11 +715,6 @@ impl Library {
                 return;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if self.view == View::Browse {
-                    self.manage_button(ui);
-                } else {
-                    self.add_menu(ui);
-                }
                 let hint = RichText::new("Search").color(ui.visuals().weak_text_color());
                 // What people look for in their own files is nobody else's business.
                 let words = match self.view {
@@ -735,6 +729,12 @@ impl Library {
                 ui.ctx().accesskit_node_builder(search.id, |node| node.set_label("Search"));
                 if ui.input(|input| input.modifiers.command && input.key_pressed(Key::F)) {
                     search.request_focus();
+                }
+                // The width of this one differs, so it comes last and moves nothing.
+                if self.view == View::Browse {
+                    self.manage_button(ui);
+                } else {
+                    self.add_menu(ui);
                 }
             });
         });
@@ -781,7 +781,11 @@ impl Library {
         }
     }
 
-    fn problem_bar(&mut self, ui: &mut Ui) {
+    fn has_messages(&self) -> bool {
+        self.problem.is_some() || self.told.is_some() || self.offer_start || self.gone.is_some()
+    }
+
+    fn messages(&mut self, ui: &mut Ui) {
         if let Some(problem) = self.problem.clone() {
             ui.horizontal_wrapped(|ui| {
                 say(ui, RichText::new(problem).color(ui.visuals().warn_fg_color));
@@ -1171,8 +1175,12 @@ impl eframe::App for Library {
         let bar = Frame::new().fill(fill).inner_margin(Margin::symmetric(20, 12));
         Panel::top("bar").frame(bar).show_separator_line(false).show(ui, |ui| {
             self.top_bar(ui);
-            self.problem_bar(ui);
         });
+        // At the bottom, so that a new message does not push away what the user is looking at.
+        if self.has_messages() {
+            let bar = Frame::new().fill(side).inner_margin(Margin::symmetric(20, 10));
+            Panel::bottom("messages").frame(bar).show(ui, |ui| self.messages(ui));
+        }
         let main = Frame::new().fill(fill).inner_margin(Margin {
             left: 20,
             right: 12,
@@ -1262,5 +1270,112 @@ mod tests {
         // What the window does next with the clipboard.
         frame(&context, &mut text, vec![Event::Paste("https://example.com".into())]);
         assert_eq!(text, "https://example.com");
+    }
+
+    /// Draws one control with something next to and below it, and says where those are.
+    fn places(
+        context: &Context,
+        events: Vec<Event>,
+        draw: &mut dyn FnMut(&mut Ui) -> Rect,
+    ) -> [Rect; 3] {
+        let mut places = [Rect::NOTHING; 3];
+        let screen_rect = Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(600.0, 400.0)));
+        let input = egui::RawInput { events, screen_rect, ..Default::default() };
+        let mut output = context.run_ui(input, |ui| {
+            CentralPanel::default().show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    places[0] = draw(ui);
+                    places[1] = ui.label("next").rect;
+                });
+                places[2] = ui.label("below").rect;
+            });
+        });
+        output.textures_delta.clear();
+        places
+    }
+
+    #[test]
+    fn nothing_moves_when_the_user_clicks() {
+        type Draw = Box<dyn FnMut(&mut Ui) -> Rect>;
+        let (mut chosen, mut on, mut radio, mut pick) = (0, false, 0, 0);
+        let (mut number, mut dragged, mut color) = (50, 50, [90u8, 120, 200]);
+        let (mut text, mut view, mut combo) = (String::from("text"), View::Library, 0);
+        let controls: Vec<(&str, Draw)> = vec![
+            (
+                "pill",
+                Box::new(move |ui| {
+                    chip(ui, &mut chosen, 1, "Added by you");
+                    ui.min_rect()
+                }),
+            ),
+            (
+                "tab",
+                Box::new(move |ui| {
+                    tab(ui, &mut view, View::Settings, "Settings");
+                    ui.min_rect()
+                }),
+            ),
+            ("button", Box::new(|ui| ui.button("Dismiss").rect)),
+            ("main button", Box::new(|ui| ui.add(main_button(ui, "Show")).rect)),
+            ("checkbox", Box::new(move |ui| ui.checkbox(&mut on, "Sound").rect)),
+            ("radio button", Box::new(move |ui| ui.radio_value(&mut radio, 1, "Turns").rect)),
+            ("choice", Box::new(move |ui| ui.selectable_value(&mut pick, 1, "Fit").rect)),
+            (
+                "slider",
+                Box::new(move |ui| {
+                    ui.add(egui::Slider::new(&mut number, 50..=50));
+                    ui.min_rect()
+                }),
+            ),
+            (
+                "number",
+                Box::new(move |ui| ui.add(egui::DragValue::new(&mut dragged).range(50..=50)).rect),
+            ),
+            ("colour", Box::new(move |ui| ui.color_edit_button_srgb(&mut color).rect)),
+            (
+                "list",
+                Box::new(move |ui| {
+                    let list = egui::ComboBox::from_id_salt("list").selected_text("Default");
+                    list.show_ui(ui, |ui| ui.selectable_value(&mut combo, 1, "Other")).response.rect
+                }),
+            ),
+            ("menu", Box::new(|ui| ui.menu_button("Delete", |ui| ui.label("x")).response.rect)),
+            (
+                "text field",
+                Box::new(move |ui| {
+                    text_field(ui, TextEdit::singleline(&mut text).desired_width(100.0)).rect
+                }),
+            ),
+        ];
+        let mut moved = Vec::new();
+        for (name, mut draw) in controls {
+            let context = Context::default();
+            theme::prepare(&context);
+            places(&context, vec![], &mut draw);
+            let still = places(&context, vec![], &mut draw);
+            let at = still[0].left_center() + vec2(12.0, 0.0);
+            let press = |pressed| {
+                let (button, modifiers) = (PointerButton::Primary, Modifiers::NONE);
+                vec![Event::PointerButton { pos: at, button, pressed, modifiers }]
+            };
+            let away = vec![Event::PointerMoved(pos2(590.0, 390.0))];
+            for (when, events) in [
+                ("hovered", vec![Event::PointerMoved(at)]),
+                ("pressed", press(true)),
+                ("clicked", press(false)),
+                ("left", away),
+            ] {
+                places(&context, events, &mut draw);
+                let now = places(&context, vec![], &mut draw);
+                for (what, (now, still)) in
+                    ["size", "next", "below"].iter().zip(now.iter().zip(&still))
+                {
+                    if now != still {
+                        moved.push(format!("{name} {when}: {what} {still:?} -> {now:?}"));
+                    }
+                }
+            }
+        }
+        assert!(moved.is_empty(), "\n{}", moved.join("\n"));
     }
 }
