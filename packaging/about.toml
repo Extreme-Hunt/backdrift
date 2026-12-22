@@ -1,0 +1,5 @@
+# Licenses that Backdrift may include. Packaging stops when a library has any other license.
+accepted = ["MIT", "Apache-2.0", "BSD-3-Clause", "BSL-1.0", "ISC", "Unicode-3.0", "Zlib"]
+targets = ["x86_64-pc-windows-gnu"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true

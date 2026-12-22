@@ -1,0 +1,29 @@
+[package]
+name = "backdrift-web"
+version = "0.1.0"
+edition = "2024"
+description = "Shows web pages as wallpapers for Backdrift"
+license = "MIT"
+
+[dependencies]
+anyhow = "1.0.105"
+backdrift = { path = ".." }
+webview2-com = "0.39.1"
+
+# The version that webview2-com uses.
+[dependencies.windows]
+version = "0.62"
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_DirectComposition",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[build-dependencies]
+winresource = "0.1.34"

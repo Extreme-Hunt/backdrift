@@ -1,0 +1,6 @@
+# Used with the GNU toolchain, which needs no Visual Studio. The toolchain's own rust-lld and
+# CRT objects are used because other MinGW linkers on PATH may lack libgcc or mis-link the
+# import tables of the `windows` crate. Setting RUSTFLAGS replaces these flags.
+[target.x86_64-pc-windows-gnu]
+linker = "rust-lld"
+rustflags = ["-C", "link-self-contained=yes", "-C", "linker-flavor=ld.lld"]

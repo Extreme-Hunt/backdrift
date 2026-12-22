@@ -1,0 +1,33 @@
+//! Everything the background app and the library window share.
+
+pub mod app;
+pub mod audio;
+pub mod autostart;
+pub mod builtin;
+pub mod commons;
+pub mod config;
+pub mod coverage;
+pub mod decode;
+pub mod desktop;
+pub mod fit;
+pub mod gpu;
+pub mod guard;
+pub mod log;
+pub mod market;
+pub mod net;
+pub mod picture;
+pub mod player;
+pub mod playlist;
+pub mod preview;
+pub mod recipe;
+pub mod request;
+pub mod saver;
+pub mod shader;
+pub mod slideshow;
+pub mod slot;
+pub mod sound;
+pub mod tray;
+pub mod video;
+pub mod wait;
+pub mod watch;
+pub mod web;

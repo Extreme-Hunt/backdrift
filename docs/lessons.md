@@ -1,0 +1,32 @@
+# Lessons
+- Check rendered pixels, not just that a frame was presented: the first shaders were all black.
+- In PowerShell, pass `[NullString]::Value` for a null string in P/Invoke calls; `$null` becomes "".
+- PowerShell variables ignore case (`$T` is `$t`), and function names can clash with aliases (`cli`).
+- Two copies of a crate in one shared target folder can silently reuse the same build: compare hashes.
+- The graphics driver frees memory about a second after a video closes, so clean up again later.
+- Look at the real screen too: a window's own capture can differ from what the desktop shows, both ways.
+- Behind the desktop icons, a window only shows its own painting if its size changes after attaching: create it at 1x1.
+- A WebView2 page only draws if it becomes visible after its window does.
+- Change one thing at a time in a small test program instead of guessing: that found the two above.
+- An open audio stream keeps the PC awake, even a silent one. Close it when it cannot be heard.
+- Naga's HLSL samplers need Direct3D 12; `plain_samplers` rewrites them for Shader Model 5.
+- egui ignores posted mouse clicks. Drive it through UI Automation, which also checks the names for screen readers.
+- Stop a test script when the build fails, or it tests the old version.
+- Never write to disk on the main thread: a forced write took 4 seconds while the disk was busy.
+- Never open a Windows dialog inside egui's drawing code: the window then redraws forever. Use another thread.
+- "Never tested" can mean "does not work": try every button before calling a feature done.
+- Stop a script when a folder variable is empty, or its files end up in the project.
+- The user may be running the app: a test copy must never share window names, locks, the registry or the installer entry with it. `BACKDRIFT_DIR` takes care of the first two. Check before every test.
+- Chain a test to its build with `&&`, or it runs the old version.
+- Files cannot be renamed between drives: prepare downloads in the folder where they end up.
+- The HLSL compiler copies every call of a large function. Call it in a loop that starts at `min(iFrame, 0)`.
+- Browse is for marketplaces of other people. What we make ourselves belongs in the library, and can be restored.
+- Test with the Windows slideshow on: it puts a new window on top of ours at every change.
+- `eframe` without its default features has no clipboard. After changing features, try copy and paste with another program.
+- Read the rules of a service before promising to connect to it. Pexels forbids wallpaper apps, and Wikimedia wants a contact address.
+- Read the text of a refusal, not just its number. A 429 can mean "you break our rules" instead of "too fast".
+- Programs contain the folder names of the PC that built them, and so the name of its user. `package.ps1` removes and checks them.
+- `FOF_WANTNUKEWARNING` does not warn when a drive has no Recycle Bin: the file is simply gone. Ask Windows in `PreDeleteItem` instead, and test it with `subst`.
+- WinHTTP gives `Retry-After` only as text. A test with a small server of our own found that; reading the code did not.
+- Tests must not start threads that clean up folders, because those are the folders of the user.
+- Prevent what the user sees instead of repairing it quickly: covering the next slide of Windows again still flashed. A very long interval stops it, and is easy to put back.
