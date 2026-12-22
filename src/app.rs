@@ -32,6 +32,7 @@ use crate::{
     slideshow,
     slot::{Failure, Slot},
     tray::WM_PLAYER,
+    watch,
 };
 
 /// What could not be shown, in the data folder.
@@ -510,6 +511,7 @@ impl App {
     /// The slideshow only waits when it is not visible on any monitor.
     fn update_slideshow(&mut self) {
         let is_covered = |s: &Screen| s.slot.current.is_some() || s.slot.pending.is_some();
+        watch::set_covered(self.screens.iter().any(is_covered));
         let hold = self.config.hold_slideshow && self.screens.iter().all(is_covered);
         // Now and then again, because the user can choose another slideshow.
         let is_told = |(told, at): (bool, Instant)| told == hold && at.elapsed() < TELL_AGAIN_AFTER;

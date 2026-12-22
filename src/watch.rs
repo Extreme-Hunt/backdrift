@@ -13,6 +13,8 @@ const DELAY: u32 = 100;
 
 thread_local! {
     static TARGET: Cell<(HWND, usize)> = const { Cell::new((HWND(std::ptr::null_mut()), 0)) };
+    /// One of our wallpapers is on the desktop.
+    static COVERED: Cell<bool> = const { Cell::new(false) };
     /// Movements are only followed for the window in use. Following all of them would wake this
     /// app up for every little change in every program.
     static MOVES: RefCell<Option<Hook>> = const { RefCell::new(None) };
@@ -57,6 +59,11 @@ impl Drop for Watcher {
     }
 }
 
+/// Tells whether one of our wallpapers is on the desktop.
+pub fn set_covered(covered: bool) {
+    COVERED.set(covered);
+}
+
 fn follow(window: HWND) {
     let thread = unsafe { GetWindowThreadProcessId(window, None) };
     if thread != 0 {
@@ -77,8 +84,9 @@ unsafe extern "system" fn changed(
     if event == EVENT_SYSTEM_FOREGROUND {
         follow(window);
     }
-    // The slideshow of Windows puts its next picture on top of ours.
-    if event == EVENT_OBJECT_SHOW && desktop::is_static_wallpaper(window) {
+    // The slideshow of Windows puts its next picture on top of ours. Without one of ours, that
+    // picture has to stay there, because it fades in.
+    if event == EVENT_OBJECT_SHOW && COVERED.get() && desktop::is_static_wallpaper(window) {
         desktop::move_to_back(window);
         return;
     }
