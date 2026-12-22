@@ -98,10 +98,12 @@ On your PC, `%APPDATA%\backdrift` has your settings, the list of your files and 
 ## Build
 
 ```
+rustup toolchain install stable-x86_64-pc-windows-gnu --component clippy,rustfmt
+rustup override set stable-x86_64-pc-windows-gnu
 cargo build --release --workspace
 ```
 
-Needs the Rust GNU toolchain (chosen automatically) and `windres` on PATH, for example from MSYS2. Visual Studio is not needed. To try web pages, also copy `WebView2Loader.dll` from the `webview2-com-sys` library.
+The first two lines choose the Rust GNU toolchain, only for this folder. It also needs `windres` on PATH, for example from MSYS2. Visual Studio is not needed. To try web pages, also copy `WebView2Loader.dll` from the `webview2-com-sys` library.
 
 `packaging/package.ps1` makes the zip file and the installer. It also needs `makensis` and [cargo-about](https://github.com/EmbarkStudios/cargo-about). To work on it without touching your own settings and wallpapers, set `BACKDRIFT_DIR` to an empty folder. That copy runs next to the installed one and cannot start with Windows.
 

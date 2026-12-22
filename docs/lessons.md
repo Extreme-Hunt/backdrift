@@ -30,3 +30,4 @@
 - WinHTTP gives `Retry-After` only as text. A test with a small server of our own found that; reading the code did not.
 - Tests must not start threads that clean up folders, because those are the folders of the user.
 - Prevent what the user sees instead of repairing it quickly: covering the next slide of Windows again still flashed. A very long interval stops it, and is easy to put back.
+- Rustup only accepts `stable-x86_64-pc-windows-gnu` in `rust-toolchain.toml` where it is already installed. A clean PC, such as the one of GitHub, refuses it.
