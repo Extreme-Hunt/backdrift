@@ -12,9 +12,12 @@ Lightweight live wallpapers for Windows. Free, open source, written in Rust.
 
 ## Install
 
-There is no release yet. Until then, [build it yourself](#build).
+Download one of these from the [releases page](https://github.com/Extreme-Hunt/backdrift/releases):
 
-Download the installer or the zip file from the [releases page](https://github.com/Extreme-Hunt/backdrift/releases). The installer needs no administrator rights. For the zip file, unpack all of it to a folder of its own and start `backdrift.exe`.
+- **Installer**, `backdrift-<version>-windows-x64.msi`: installs for you only, without administrator rights, in `%LOCALAPPDATA%\Programs\Backdrift`. To update, run the installer of the newer version. It closes Backdrift first.
+- **Portable**, `backdrift-<version>-windows-x64-portable.zip`: unpack all of it to a folder of its own and start `backdrift.exe`. Its settings and wallpapers are in the same places as with the installer.
+
+To check a download, compare it with `SHA256SUMS.txt`, or run `gh attestation verify <file> --repo Extreme-Hunt/backdrift` with the [GitHub CLI](https://cli.github.com). That shows it was built by this project on GitHub.
 
 The downloads are not signed, so Windows may say that it protected your PC. If you got them from the page above, choose *More info* and *Run anyway*. The app is in English only.
 
@@ -105,7 +108,7 @@ cargo build --release --workspace
 
 The first two lines choose the Rust GNU toolchain, only for this folder. It also needs `windres` on PATH, for example from MSYS2. Visual Studio is not needed. To try web pages, also copy `WebView2Loader.dll` from the `webview2-com-sys` library.
 
-`packaging/package.ps1` makes the zip file and the installer. It also needs `makensis` and [cargo-about](https://github.com/EmbarkStudios/cargo-about). To work on it without touching your own settings and wallpapers, set `BACKDRIFT_DIR` to an empty folder. That copy runs next to the installed one and cannot start with Windows.
+[docs/release.md](docs/release.md) explains how the downloads are made. To work on it without touching your own settings and wallpapers, set `BACKDRIFT_DIR` to an empty folder. That copy runs next to the installed one and cannot start with Windows.
 
 ```
 $env:BACKDRIFT_DIR = "C:\Temp\backdrift-test"
@@ -113,8 +116,6 @@ cargo run --release
 cargo test --workspace
 cargo clippy --workspace --all-targets
 ```
-
-Pushing a tag like `v0.1.0` to GitHub makes a draft release.
 
 ## Status
 

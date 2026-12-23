@@ -10,7 +10,7 @@ use anyhow::{Context, Result, bail};
 use backdrift::{
     app, config, desktop, log, market,
     request::{self, Request},
-    tray,
+    setup, tray,
 };
 use windows::{
     Win32::{
@@ -49,6 +49,29 @@ fn main() -> ExitCode {
         print(&result.as_ref().map_or_else(|e| format!("{e:#}"), String::clone), result.is_err());
         return if result.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
     }
+    if let [flag] = &arguments[..]
+        && flag == "--version"
+    {
+        print(concat!("Backdrift ", env!("CARGO_PKG_VERSION")), false);
+        return ExitCode::SUCCESS;
+    }
+    // Only for the installer, so the help does not mention it.
+    if let [command, step] = &arguments[..]
+        && command == "setup"
+    {
+        let result = match step.to_str() {
+            Some("close") => setup::close(),
+            Some("remove") => setup::remove(),
+            _ => Err(anyhow::anyhow!("{HELP}")),
+        };
+        return match result {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                print(&format!("{error:#}"), true);
+                ExitCode::FAILURE
+            }
+        };
+    }
     let request = match parse(arguments) {
         Ok(Some(request)) => request,
         Ok(None) => {
@@ -62,7 +85,7 @@ fn main() -> ExitCode {
     };
     // Held until the process ends.
     let (_mutex, running) = unsafe {
-        let mutex = CreateMutexW(None, false, &config::shared_name("Local\\Backdrift"));
+        let mutex = CreateMutexW(None, false, &config::shared_name(setup::APP_LOCK));
         (mutex, GetLastError() == ERROR_ALREADY_EXISTS)
     };
     let starts = matches!(request, Request::Start | Request::OpenLibrary | Request::Show { .. });

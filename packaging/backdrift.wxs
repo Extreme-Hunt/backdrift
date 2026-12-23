@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Installs for the current user, so it needs no administrator rights, into
+     %LOCALAPPDATA%\Programs\Backdrift. Built by package.ps1, which passes Version, Files (the
+     folder to install), Icon and License. Never change UpgradeCode or the Guid values: Windows
+     recognises older versions by them. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="Backdrift" Manufacturer="Backdrift contributors" Version="$(var.Version)" UpgradeCode="7139260B-B84A-44B9-8585-0E941CCEB5B9" Scope="perUser" Compressed="yes" Language="1033">
+    <SummaryInformation Description="Live wallpapers for Windows" Manufacturer="Backdrift contributors" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Backdrift is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="Backdrift.ico" SourceFile="$(var.Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="Backdrift.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Extreme-Hunt/backdrift" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/Extreme-Hunt/backdrift/issues" />
+
+    <!-- The license, the progress, and an offer to start the app. -->
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.License)" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Start Backdrift" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#App]" />
+    <CustomAction Id="StartBackdrift" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
+    <UI>
+      <ui:WixUI Id="WixUI_Minimal" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="StartBackdrift" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+
+    <!-- Programs that are running cannot be replaced or removed, and only the app itself puts the
+         slideshow of Windows back. This runs the copy that is already installed. -->
+    <Property Id="PREVIOUS">
+      <RegistrySearch Root="HKCU" Key="Software\Backdrift" Name="InstallDir" Type="raw" />
+    </Property>
+    <CustomAction Id="CloseBackdrift" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]backdrift.exe&quot; setup close" Execute="immediate" Return="ignore" />
+    <CustomAction Id="RemoveBackdrift" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]backdrift.exe&quot; setup remove" Execute="immediate" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="CloseBackdrift" Before="InstallValidate" Condition="PREVIOUS AND NOT REMOVE" />
+      <Custom Action="RemoveBackdrift" Before="InstallValidate" Condition="PREVIOUS AND REMOVE = &quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Backdrift">
+          <!-- One component with a registry value as its key: the rule for files of one user. -->
+          <Component Id="App" Guid="3DD187EE-B67E-473B-AFDD-84652B20F94F">
+            <RegistryValue Root="HKCU" Key="Software\Backdrift" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" KeyPath="yes" />
+            <File Id="App" Source="$(var.Files)\backdrift.exe" />
+            <File Source="$(var.Files)\backdrift-library.exe" />
+            <File Source="$(var.Files)\backdrift-web.exe" />
+            <File Source="$(var.Files)\WebView2Loader.dll" />
+            <File Source="$(var.Files)\LICENSE.txt" />
+            <File Source="$(var.Files)\THIRD-PARTY-LICENSES.txt" />
+            <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Backdrift" Description="Live wallpapers for Windows" Target="[#App]" WorkingDirectory="INSTALLFOLDER" />
+            <!-- Only when they are empty. -->
+            <RemoveFolder Directory="INSTALLFOLDER" On="uninstall" />
+            <RemoveFolder Directory="ProgramsFolder" On="uninstall" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+  </Package>
+</Wix>

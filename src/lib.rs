@@ -22,6 +22,7 @@ pub mod preview;
 pub mod recipe;
 pub mod request;
 pub mod saver;
+pub mod setup;
 pub mod shader;
 pub mod slideshow;
 pub mod slot;

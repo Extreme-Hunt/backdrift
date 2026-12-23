@@ -1,5 +1,6 @@
-# Makes the downloads: a zip file and an installer, in target\package.
-# Needs cargo-about, and windres and makensis on PATH.
+# Makes the downloads in target\package: an installer (.msi), a portable zip file and checksums.
+# Also makes target\older.msi, the same installer with a lower version, to try updating with.
+# Needs cargo-about, windres on PATH, and WiX (see install-wix.ps1).
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Set-Location (Split-Path $PSScriptRoot)
@@ -9,9 +10,11 @@ $packages = (cargo metadata --locked --format-version 1 | ConvertFrom-Json).pack
 $version = ($packages | Where-Object name -eq 'backdrift').version
 # Microsoft's file, which comes with the library.
 $loader = Join-Path (Split-Path ($packages | Where-Object name -eq 'webview2-com-sys').manifest_path) 'x64\WebView2Loader.dll'
-$name = "backdrift-$version-x64"
+# The installer only knows numbers, and could not tell 0.2.0-beta from 0.2.0.
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "The version $version is not like 1.2.3" }
+$name = "backdrift-$version-windows-x64"
 $output = Join-Path (Get-Location) 'target\package'
-$files = Join-Path $output $name
+$files = Join-Path $output "$name-portable"
 if (Test-Path $output) { Remove-Item $output -Recurse -Force }
 New-Item -ItemType Directory $files | Out-Null
 
@@ -32,10 +35,18 @@ Copy-Item LICENSE "$files\LICENSE.txt"
 cargo about generate --workspace --locked --fail -c packaging\about.toml -o "$files\THIRD-PARTY-LICENSES.txt" packaging\licenses.hbs
 Get-Content packaging\other-licenses.txt | Add-Content "$files\THIRD-PARTY-LICENSES.txt"
 
-Compress-Archive $files "$output\$name.zip"
-makensis -V2 "-DVERSION=$version" "-DFILES=$files" "-DOUTPUT=$output\$name-setup.exe" packaging\installer.nsi
+Compress-Archive $files "$files.zip"
 
-Get-ChildItem $output -File | Get-FileHash | ForEach-Object {
-    "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)"
-} | Set-Content "$output\SHA256SUMS.txt"
+# The installer shows the license in this format.
+$license = Join-Path (Get-Location) 'target\license.rtf'
+$text = (Get-Content LICENSE -Raw) -replace '\r' -replace '([\\{}])', '\$1' -replace '\n\n', '\par\par ' -replace '\n', ' '
+Set-Content $license "{\rtf1\ansi{\fonttbl{\f0 Segoe UI;}}\f0\fs18 $text}" -Encoding ascii
+foreach ($installer in @{ Version = $version; Path = "$output\$name.msi" }, @{ Version = '0.0.1'; Path = 'target\older.msi' }) {
+    wix build packaging\backdrift.wxs -arch x64 -pdbtype none -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext `
+        -d "Version=$($installer.Version)" -d "Files=$files" -d "Icon=assets\backdrift.ico" -d "License=$license" -o $installer.Path
+}
+
+$sums = Get-ChildItem $output -File | Get-FileHash | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)`n" }
+# `sha256sum -c` does not understand the line endings of Windows.
+Set-Content "$output\SHA256SUMS.txt" (-join $sums) -NoNewline
 Get-ChildItem $output -File | Format-Table Name, Length

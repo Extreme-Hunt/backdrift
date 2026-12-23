@@ -1,0 +1,123 @@
+# Builds the downloads and tries them on a clean PC. On the branch `release` it then makes a draft
+# release, to be checked and published by a person (see docs/release.md). Anywhere else it is a
+# trial: the files stay with the run, and nothing is published.
+name: Release
+on:
+  push:
+    branches: [release]
+  pull_request:
+    paths: [packaging/**, .github/workflows/release.yml, src/setup.rs]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      # Newer than this is fine, but then change it here, so that a release can be built again.
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-pc-windows-gnu
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          "version=$version" >> $env:GITHUB_OUTPUT
+          $published = gh release view "v$version" --json isDraft --jq '.isDraft | not' 2>$null
+          if ($published -eq 'true' -and $env:GITHUB_REF -eq 'refs/heads/release') {
+            throw "v$version is published already. Raise the version in Cargo.toml first."
+          }
+          exit 0
+      - run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        id: msys2
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-binutils
+      - run: Add-Content $env:GITHUB_PATH "${{ steps.msys2.outputs.msys2-location }}\mingw64\bin"
+      - name: Install WiX
+        run: |
+          ./packaging/install-wix.ps1 -ToolPath "$env:RUNNER_TEMP\wix"
+          Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\wix"
+      - run: cargo install cargo-about --version 0.9.3 --locked --features cli
+      - run: ./packaging/package.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: |
+            target/package/*.msi
+            target/package/*.zip
+            target/package/*.txt
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: older
+          path: target/older.msi
+          if-no-files-found: error
+          overwrite: true
+
+  try:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: downloads
+      - run: ./packaging/try.ps1 -Package downloads/package -Older downloads/older/older.msi
+
+  # The only part that may change anything on GitHub. It runs none of the code of this project.
+  draft:
+    if: github.ref == 'refs/heads/release'
+    needs: [package, try]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.package.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: package
+      # Lets people check that a download was built here, from this code.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: package/SHA256SUMS.txt
+      - name: Make or refresh the draft
+        shell: bash
+        run: |
+          draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
+          if [ "$draft" = false ]; then echo "::error::$TAG is published already"; exit 1; fi
+          if [ "$draft" = none ]; then
+            gh release create "$TAG" --draft --title "Backdrift $TAG" --target "$GITHUB_SHA" \
+              --notes "See [CHANGELOG.md](https://github.com/$GH_REPO/blob/$TAG/CHANGELOG.md) for what changed. Check a download against SHA256SUMS.txt, or where it was built with \`gh attestation verify <file> --repo $GH_REPO\`."
+          else
+            gh release edit "$TAG" --draft --target "$GITHUB_SHA"
+          fi
+          gh release upload "$TAG" --clobber -- package/*

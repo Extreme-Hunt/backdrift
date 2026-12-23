@@ -32,6 +32,7 @@ use backdrift::{
     preview,
     recipe::Control,
     request::{self, Request},
+    setup::{LIBRARY_LOCK, LIBRARY_TITLE},
 };
 use browse::Browse;
 use eframe::egui::{
@@ -54,7 +55,6 @@ use windows::{
     core::w,
 };
 
-const TITLE: &str = "Backdrift Library";
 const TILE_WIDTH: f32 = 180.0;
 const GAP: f32 = 14.0;
 
@@ -92,9 +92,9 @@ fn main() -> ExitCode {
 fn run() -> Result<()> {
     // Held until the process ends.
     let _mutex = unsafe {
-        let mutex = CreateMutexW(None, false, &config::shared_name("Local\\BackdriftLibrary"));
+        let mutex = CreateMutexW(None, false, &config::shared_name(LIBRARY_LOCK));
         if GetLastError() == ERROR_ALREADY_EXISTS {
-            if let Ok(window) = FindWindowW(None, &config::shared_name(TITLE)) {
+            if let Ok(window) = FindWindowW(None, &config::shared_name(LIBRARY_TITLE)) {
                 let _ = ShowWindow(window, SW_RESTORE);
                 let _ = SetForegroundWindow(window);
             }
@@ -111,13 +111,13 @@ fn run() -> Result<()> {
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/backdrift.png"))
         .unwrap_or_default();
     let viewport = ViewportBuilder::default()
-        .with_title(config::shared_name(TITLE).to_string_lossy())
+        .with_title(config::shared_name(LIBRARY_TITLE).to_string_lossy())
         .with_icon(icon)
         .with_inner_size([1080.0, 700.0])
         .with_min_inner_size([640.0, 420.0]);
     let options = eframe::NativeOptions { viewport, centered: true, ..Default::default() };
     eframe::run_native(
-        TITLE,
+        LIBRARY_TITLE,
         options,
         Box::new(|creation| {
             let mut library = Library::new(&creation.egui_ctx, added, look);
@@ -618,7 +618,7 @@ impl Library {
             unsafe {
                 let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
             }
-            let owner = unsafe { FindWindowW(None, &config::shared_name(TITLE)) }.ok();
+            let owner = unsafe { FindWindowW(None, &config::shared_name(LIBRARY_TITLE)) }.ok();
             let _ = done.send(files::choose(owner, folders));
             context.request_repaint();
         });

@@ -34,3 +34,5 @@
 - In egui, `Button::stroke` with another width changes the size of the button. Draw a thicker edge on top instead. A test hovers, presses and focuses every kind of control and checks that nothing moves.
 - Messages belong at the bottom of the window: above the content they push it away.
 - After a workaround for one state, test the other one too: pushing new slides of Windows to the back also happened without a wallpaper of ours, and hid their fade.
+- An installer for one user, run by an administrator, is not in the list of apps under HKCU. Ask Windows Installer (`ProductsEx`) for which user something is installed.
+- When a check fails, first find out whether the check or the program is wrong, before naming a cause.

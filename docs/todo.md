@@ -12,7 +12,8 @@ Done: [First version](plans/2026-12-22-first-version.md), [Review fixes](plans/2
 - [x] [Fixes after the second review](plans/2026-12-22-review-round-two.md)
 - [ ] [Wikimedia Commons](plans/2026-12-22-wikimedia-commons.md): built. Test video downloads once the project is public, because Wikimedia wants a contact address
 - [ ] Marketplaces later: web pages, updates of downloaded wallpapers
-- [ ] Run the release part of the GitHub workflow for the first time (needs a version tag)
+- [x] [Installer (.msi), portable zip and releases like ReasonCraft](plans/2026-12-23-packaging.md)
+- [ ] Make the first release: [how](release.md)
 - [ ] Shared decoder for monitors with the same video (needs a second monitor)
 - [ ] Test several monitors, Windows 10, above 60 Hz, HDR video, a real Explorer restart, lock, battery
 - [ ] Try the library with a real screen reader
