@@ -24,6 +24,7 @@ pub mod request;
 pub mod saver;
 pub mod setup;
 pub mod shader;
+pub mod situation;
 pub mod slideshow;
 pub mod slot;
 pub mod sound;

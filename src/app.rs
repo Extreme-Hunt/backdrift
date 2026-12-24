@@ -29,6 +29,7 @@ use crate::{
     playlist::{Playlist, is_playlist},
     request::Request,
     saver::Saver,
+    situation::{self, Plan, Situation, Stopped},
     slideshow,
     slot::{Failure, Slot},
     tray::WM_PLAYER,
@@ -39,8 +40,6 @@ use crate::{
 pub const PROBLEMS: &str = "problems.json";
 const TELL_AGAIN_AFTER: Duration = Duration::from_secs(60);
 const TRY_AGAIN_AFTER: Duration = Duration::from_secs(60);
-/// Below this, only slivers between windows are left and nobody is looking at the wallpaper.
-const BARELY_VISIBLE: f64 = 0.03;
 /// Looking through all running programs takes about a millisecond.
 const CHECK_PROGRAMS_EVERY: Duration = Duration::from_secs(2);
 
@@ -94,6 +93,8 @@ pub struct App {
     slideshow_told: Option<(bool, Instant)>,
     program_runs: bool,
     programs_checked: Option<Instant>,
+    /// What the app is doing, in words.
+    status: String,
     /// Things the user should know.
     notices: Vec<String>,
 }
@@ -119,6 +120,7 @@ impl App {
             slideshow_told: None,
             program_runs: false,
             programs_checked: None,
+            status: String::new(),
             notices: Vec::new(),
         };
         if !suspects.is_empty() {
@@ -501,18 +503,17 @@ impl App {
                 self.start(index);
             }
         }
-        self.update_playback(away);
-        self.update_slideshow();
+        let plan = self.plan(away);
+        self.update_playback(&plan);
+        watch::set_covered(plan.cover_new_pictures);
+        self.update_slideshow(plan.hold_slideshow);
+        self.status = plan.status;
         let unproven = self.screens.iter().flat_map(|screen| screen.slot.unproven(now));
         let unproven: BTreeSet<_> = unproven.map(Path::to_path_buf).collect();
         self.guard.set(unproven);
     }
 
-    /// The slideshow only waits when it is not visible on any monitor.
-    fn update_slideshow(&mut self) {
-        let is_covered = |s: &Screen| s.slot.current.is_some() || s.slot.pending.is_some();
-        watch::set_covered(self.screens.iter().any(is_covered));
-        let hold = self.config.hold_slideshow && self.screens.iter().all(is_covered);
+    fn update_slideshow(&mut self, hold: bool) {
         // Now and then again, because the user can choose another slideshow.
         let is_told = |(told, at): (bool, Instant)| told == hold && at.elapsed() < TELL_AGAIN_AFTER;
         if !self.slideshow_told.is_some_and(is_told) {
@@ -524,68 +525,54 @@ impl App {
         }
     }
 
-    fn update_playback(&mut self, away: bool) {
+    /// Finds out what is going on, and what to do about it.
+    fn plan(&mut self, away: bool) -> Plan {
         if self.programs_checked.is_none_or(|last| last.elapsed() >= CHECK_PROGRAMS_EVERY) {
             self.programs_checked = Some(Instant::now());
             self.program_runs = desktop::is_running(&self.config.pause_for);
         }
-        let stopped = away
-            || self.config.paused
-            || self.program_runs
-            || (self.config.pause_on_battery && on_battery());
-        let windows = if stopped || !self.config.pause_when_covered {
+        let reasons = [
+            (self.config.paused, Stopped::Paused),
+            (self.config.pause_on_battery && on_battery(), Stopped::Battery),
+            (self.program_runs, Stopped::Program),
+            (away, Stopped::Away),
+        ];
+        let stopped = reasons.into_iter().find_map(|(applies, reason)| applies.then_some(reason));
+        let windows = if stopped.is_some() || !self.config.pause_when_covered {
             Vec::new()
         } else {
             desktop::covering_windows()
         };
-        let mut heard = BTreeSet::new();
-        for screen in &mut self.screens {
-            let visible = visible_fraction(screen.monitor.work, &windows) > BARELY_VISIBLE;
-            let playing = !stopped && visible;
+        let screens = self.screens.iter().map(|screen| situation::Screen {
+            shown: screen.slot.current.as_ref().map(|current| current.path.as_path()),
+            starting: screen.slot.pending.is_some(),
+            visible: visible_fraction(screen.monitor.work, &windows),
+        });
+        let (sound, hold_slideshow) = (self.config.sound, self.config.hold_slideshow);
+        Situation { stopped, sound, hold_slideshow, screens: screens.collect() }.plan()
+    }
+
+    fn update_playback(&mut self, plan: &Plan) {
+        let wanted = plan.playing.iter().zip(&plan.audible);
+        for (screen, (&playing, &audible)) in self.screens.iter_mut().zip(wanted) {
             if playing != screen.playing {
                 screen.playing = playing;
                 screen.slot.players().for_each(|player| player.send(Command::Play(playing)));
             }
-            // A video on several monitors would otherwise be heard several times.
-            let current = screen.slot.current.as_ref();
-            let audible = self.config.sound
-                && playing
-                && current.is_some_and(|current| heard.insert(current.path.clone()));
+            let Some(current) = &screen.slot.current else {
+                screen.audible = false;
+                continue;
+            };
             if audible != screen.audible {
                 screen.audible = audible;
-                if let Some(current) = current {
-                    current.player.send(Command::Audible(audible));
-                }
+                current.player.send(Command::Audible(audible));
             }
-            if current.is_some() {
-                desktop::keep_above_static_wallpaper(HWND(screen.window as _));
-            }
+            desktop::keep_above_static_wallpaper(HWND(screen.window as _));
         }
     }
 
     pub fn status(&self) -> String {
-        if self.config.paused {
-            return "Backdrift: paused".into();
-        }
-        if self.config.pause_on_battery && on_battery() {
-            return "Backdrift: paused on battery power".into();
-        }
-        if self.program_runs {
-            return "Backdrift: paused for a program".into();
-        }
-        let shown = self.screens.iter().filter(|screen| screen.slot.current.is_some());
-        let (playing, covered): (Vec<_>, Vec<_>) = shown.partition(|screen| screen.playing);
-        if playing.is_empty() && !covered.is_empty() {
-            return "Backdrift: paused while windows cover the desktop".into();
-        }
-        let current = playing.iter().filter_map(|screen| screen.slot.current.as_ref());
-        let mut names: Vec<_> = current.map(|current| file_name(&current.path)).collect();
-        names.dedup();
-        if names.is_empty() {
-            "Backdrift".into()
-        } else {
-            format!("Backdrift: {}", names.join(", "))
-        }
+        self.status.clone()
     }
 
     /// Stops all players and gives them a moment to clean up.
