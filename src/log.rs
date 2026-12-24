@@ -17,7 +17,13 @@ struct Log {
     size: u64,
 }
 
-static LOG: Mutex<Option<Log>> = Mutex::new(None);
+enum Target {
+    File(Log),
+    /// A player passes its lines on to the app, which writes them down.
+    Forward(fn(&str)),
+}
+
+static LOG: Mutex<Option<Target>> = Mutex::new(None);
 
 impl Log {
     fn open(path: PathBuf) -> Option<Self> {
@@ -44,15 +50,28 @@ impl Log {
 /// Starts logging to a file. Every program has its own.
 pub fn open(path: &Path) {
     let _ = path.parent().map(fs::create_dir_all);
+    set(Log::open(path.into()).map(Target::File));
+}
+
+/// Hands every line to someone else.
+pub fn forward(to: fn(&str)) {
+    set(Some(Target::Forward(to)));
+}
+
+fn set(target: Option<Target>) {
     if let Ok(mut log) = LOG.lock() {
-        *log = Log::open(path.into());
+        *log = target;
     }
     std::panic::set_hook(Box::new(|info| write(&format!("internal error: {info}"))));
 }
 
 pub fn write(text: &str) {
     let Ok(mut log) = LOG.lock() else { return };
-    let Some(log) = log.as_mut() else { return };
+    let log = match log.as_mut() {
+        Some(Target::File(log)) => log,
+        Some(Target::Forward(to)) => return to(text),
+        None => return,
+    };
     let time = unsafe { GetLocalTime() };
     let line = format!(
         "{:04}-{:02}-{:02} {:02}:{:02}:{:02} {}\n",

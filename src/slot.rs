@@ -137,6 +137,16 @@ impl<P> Slot<P> {
         self.pending.iter().chain(current).map(|entry| entry.path.as_path())
     }
 
+    /// Whether this player is too new to be trusted.
+    pub fn is_unproven(&self, id: u64, now: Instant) -> bool {
+        let is = |entry: &Entry<P>| entry.id == id;
+        self.pending.as_ref().is_some_and(is)
+            || self
+                .current
+                .as_ref()
+                .is_some_and(|c| is(c) && now.duration_since(c.since) < PROVEN_AFTER)
+    }
+
     /// Something is starting or about to be tried again, so it needs another look soon.
     pub fn is_busy(&self, now: Instant) -> bool {
         self.retry.is_some() || self.unproven(now).next().is_some()
@@ -268,6 +278,8 @@ mod tests {
         let mut slot = running("old", now);
         slot.started(2, "new".into(), (), now);
         assert_eq!(slot.unproven(now).count(), 2);
+        assert!(slot.is_unproven(1, now) && slot.is_unproven(2, now));
+        assert!(!slot.is_unproven(1, now + seconds(6)) && slot.is_unproven(2, now + seconds(6)));
         let later: Vec<_> = slot.unproven(now + seconds(6)).collect();
         assert_eq!(later, [Path::new("new")]);
     }

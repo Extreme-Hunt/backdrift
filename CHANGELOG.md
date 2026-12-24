@@ -2,6 +2,10 @@
 
 What changed in each version of Backdrift. A version says "Unreleased" until its release is prepared.
 
+## Next version - Unreleased
+
+- A wallpaper that crashes, for example because of a video or the graphics driver, no longer takes the rest of Backdrift down. It starts again by itself.
+
 ## 0.1.0 - 2026-12-23
 
 The first version.

@@ -24,8 +24,9 @@ use crate::{
     coverage::visible_fraction,
     desktop::{self, Monitor},
     guard::CrashGuard,
+    host::Player,
     log,
-    player::{Command, Event, Kind, Options, Player},
+    player::{Command, Event, Kind, Options},
     playlist::{Playlist, is_playlist},
     request::Request,
     saver::Saver,
@@ -414,6 +415,13 @@ impl App {
                     }
                 }
                 Event::Failed { message, permanent } => self.fail(id, &message, permanent),
+                Event::Crashed => {
+                    // What crashes at once would do so again. Later, it may be the graphics driver
+                    // starting over, for example after an update.
+                    let permanent =
+                        self.screens.iter().any(|screen| screen.slot.is_unproven(id, now));
+                    self.fail(id, "it stopped unexpectedly", permanent);
+                }
             }
         }
     }

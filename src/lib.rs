@@ -12,6 +12,7 @@ pub mod desktop;
 pub mod fit;
 pub mod gpu;
 pub mod guard;
+pub mod host;
 pub mod log;
 pub mod market;
 pub mod net;

@@ -46,10 +46,10 @@ function Get-Running { Get-Process backdrift, backdrift-library -ErrorAction Sil
 function Start-Both {
     Start-Process "$folder\backdrift.exe"
     $deadline = (Get-Date).AddSeconds(30)
-    while (@(Get-Running).Count -lt 2 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+    while (@(Get-Running).Count -lt 3 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
     Start-Sleep 5
     Get-Content "$env:APPDATA\backdrift\*.log" | Write-Host
-    Confirm-That 'the app and the library window run' (@(Get-Running).Count -eq 2)
+    Confirm-That 'the app, a player and the library window run' (@(Get-Running).Count -eq 3)
 }
 
 try {
@@ -74,6 +74,15 @@ try {
     }
     Confirm-That 'the update kept "Start with Windows"' ((Get-ItemProperty $run).Backdrift)
     Start-Both
+
+    $app, $player = Get-Process backdrift | Sort-Object StartTime
+    $log = "$env:APPDATA\backdrift\backdrift.log"
+    $before = @(Select-String ': playing ' $log).Count
+    $player.Kill()
+    $deadline = (Get-Date).AddSeconds(20)
+    while (@(Select-String ': playing ' $log).Count -eq $before -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+    Confirm-That 'a wallpaper that crashes comes back' (@(Select-String ': playing ' $log).Count -gt $before)
+    Confirm-That 'the app did not crash with it' (-not $app.HasExited)
 
     Invoke-Installer /x $msi.FullName
     Confirm-That 'removing it closed both' (-not (Get-Running))

@@ -1,4 +1,4 @@
-//! One wallpaper on one monitor, running on its own thread.
+//! One wallpaper on one monitor. Runs in a process of its own, see `host.rs`.
 
 use std::{
     cell::Cell,
@@ -6,13 +6,14 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        mpsc::{Receiver, Sender, TryRecvError, channel},
+        mpsc::{Receiver, TryRecvError},
     },
     thread::JoinHandle,
     time::{Duration, Instant},
 };
 
 use anyhow::{Result, anyhow, bail};
+use serde::{Deserialize, Serialize};
 use windows::{
     Win32::{
         Foundation::*,
@@ -90,7 +91,7 @@ impl Kind {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Options {
     pub path: PathBuf,
     pub monitor: Monitor,
@@ -101,6 +102,7 @@ pub struct Options {
     pub shader_divisor: u32,
 }
 
+#[derive(Serialize, Deserialize)]
 pub enum Command {
     Play(bool),
     Audible(bool),
@@ -110,6 +112,7 @@ pub enum Command {
     Controls(BTreeMap<String, [f32; 4]>),
 }
 
+#[derive(Serialize, Deserialize)]
 pub enum Event {
     /// The first frame is on screen, in this window.
     Ready(isize),
@@ -117,62 +120,30 @@ pub enum Event {
         message: String,
         permanent: bool,
     },
+    /// It ended without saying why.
+    Crashed,
 }
 
-/// Dropping a player stops it; its window disappears shortly after.
-pub struct Player {
-    commands: Option<Sender<Command>>,
+/// Plays a wallpaper on a new thread, until `commands` is closed.
+pub fn spawn(
+    options: Options,
+    commands: Receiver<Command>,
     wake: Arc<Wake>,
-    thread: Option<JoinHandle<()>>,
-}
-
-impl Player {
-    /// `report` is called from the player's thread.
-    pub fn start(
-        id: u64,
-        options: Options,
-        report: impl Fn(u64, Event) + Send + 'static,
-    ) -> Result<Self> {
-        let wake = Arc::new(Wake::new()?);
-        let (commands, receiver) = channel();
-        let builder =
-            std::thread::Builder::new().name(format!("player {id}")).stack_size(STACK_SIZE);
-        let thread = builder.spawn({
-            let wake = wake.clone();
-            move || {
-                unsafe {
-                    let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-                }
-                let run = || run(&options, &receiver, &wake, &|event| report(id, event));
-                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
-                    .unwrap_or_else(|_| Err(permanent("internal error, see the log file")));
-                if let Err(error) = result {
-                    let permanent = error.is::<Permanent>();
-                    report(id, Event::Failed { message: format!("{error:#}"), permanent });
-                }
-            }
-        })?;
-        Ok(Self { commands: Some(commands), wake, thread: Some(thread) })
-    }
-
-    pub fn send(&self, command: Command) {
-        if let Some(commands) = &self.commands {
-            let _ = commands.send(command);
-            self.wake.signal();
+    report: impl Fn(Event) + Send + 'static,
+) -> Result<JoinHandle<()>> {
+    let builder = std::thread::Builder::new().name("player".into()).stack_size(STACK_SIZE);
+    Ok(builder.spawn(move || {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
-    }
-
-    /// Stops the player and hands back its thread, for a clean exit.
-    pub fn stop(mut self) -> Option<JoinHandle<()>> {
-        self.thread.take()
-    }
-}
-
-impl Drop for Player {
-    fn drop(&mut self) {
-        self.commands = None;
-        self.wake.signal();
-    }
+        let run = || run(&options, &commands, &wake, &report);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
+            .unwrap_or_else(|_| Err(permanent("internal error, see the log file")));
+        if let Err(error) = result {
+            let permanent = error.is::<Permanent>();
+            report(Event::Failed { message: format!("{error:#}"), permanent });
+        }
+    })?)
 }
 
 struct Window(HWND);

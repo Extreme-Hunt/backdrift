@@ -1,6 +1,7 @@
 //! Finds the layer between the desktop icons and the static wallpaper, and watches what covers it.
 
 use anyhow::{Context, Result, bail};
+use serde::{Deserialize, Serialize};
 use windows::{
     Win32::{
         Foundation::*,
@@ -13,7 +14,7 @@ use windows::{
 
 use crate::coverage::Rect;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Monitor {
     /// Stays the same when Windows renumbers its displays.
     pub id: String,

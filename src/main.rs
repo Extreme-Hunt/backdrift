@@ -8,7 +8,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use backdrift::{
-    app, config, desktop, log, market,
+    app, config, desktop, host, log, market,
     request::{self, Request},
     setup, tray,
 };
@@ -48,6 +48,11 @@ fn main() -> ExitCode {
         let result = market::pack(Path::new(folder));
         print(&result.as_ref().map_or_else(|e| format!("{e:#}"), String::clone), result.is_err());
         return if result.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
+    if let [flag] = &arguments[..]
+        && flag == host::FLAG
+    {
+        return if host::play().is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
     }
     if let [flag] = &arguments[..]
         && flag == "--version"

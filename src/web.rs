@@ -4,47 +4,26 @@
 
 use std::{
     io::{BufRead, BufReader, Write},
-    os::windows::{io::AsRawHandle, process::CommandExt},
+    os::windows::process::CommandExt,
     path::Path,
     process::{Child, ChildStdin, Command as Program, Stdio},
     sync::{
-        Arc, LazyLock,
+        Arc,
         mpsc::{Receiver, TryRecvError, channel},
     },
     time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, anyhow, bail};
-use windows::Win32::{
-    Foundation::HANDLE,
-    System::{JobObjects::*, Threading::INFINITE},
-};
+use windows::Win32::System::Threading::INFINITE;
 
 use crate::{
     config,
     coverage::Rect,
+    host::end_with_app,
     player::{Command, Event, Options, permanent},
     wait::{Wake, wait},
 };
-
-/// Makes Windows end the browser when this app ends, however that happens.
-fn end_with_app(process: &Child) {
-    /// Stays open for as long as the app runs. All browsers share one, because they also share
-    /// processes with each other.
-    static JOB: LazyLock<Option<usize>> = LazyLock::new(|| unsafe {
-        let job = CreateJobObjectW(None, None).ok()?;
-        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        let size = size_of_val(&limits) as u32;
-        let kind = JobObjectExtendedLimitInformation;
-        SetInformationJobObject(job, kind, &limits as *const _ as _, size).ok()?;
-        Some(job.0 as usize)
-    });
-    if let Some(job) = *JOB {
-        let _ =
-            unsafe { AssignProcessToJobObject(HANDLE(job as _), HANDLE(process.as_raw_handle())) };
-    }
-}
 
 /// How long it may take to end by itself.
 const PATIENCE: Duration = Duration::from_secs(3);

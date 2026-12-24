@@ -14,7 +14,7 @@ Done: [First version](plans/2026-12-22-first-version.md), [Review fixes](plans/2
 - [ ] Marketplaces later: web pages, updates of downloaded wallpapers
 - [x] [Installer (.msi), portable zip and releases like ReasonCraft](plans/2026-12-23-packaging.md)
 - [ ] Make the first release: [how](release.md)
-- [ ] [A separate player, and one place for desktop situations](plans/2026-12-24-separate-player.md): waiting for approval
+- [x] [A separate player, and one place for desktop situations](plans/2026-12-24-separate-player.md)
 - [ ] Shared decoder for monitors with the same video (needs a second monitor)
 - [ ] Test several monitors, Windows 10, above 60 Hz, HDR video, a real Explorer restart, lock, battery
 - [ ] Try the library with a real screen reader

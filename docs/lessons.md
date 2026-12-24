@@ -36,3 +36,4 @@
 - After a workaround for one state, test the other one too: pushing new slides of Windows to the back also happened without a wallpaper of ours, and hid their fade.
 - An installer for one user, run by an administrator, is not in the list of apps under HKCU. Ask Windows Installer (`ProductsEx`) for which user something is installed.
 - When a check fails, first find out whether the check or the program is wrong, before naming a cause.
+- Processor use of a wallpaper varies several percent between runs. Measure versions in turn, more than once, before drawing conclusions.
